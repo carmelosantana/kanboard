@@ -56,44 +56,48 @@ class SchemaHandlerTest extends Base
         $dbSpy->method('closeConnection')->willReturnCallback(array($db, 'closeConnection'));
         $this->container['db'] = $dbSpy;
 
-        $handler = new class($this->container) extends SchemaHandler {
-            public $setSchemaVersionCalls = 0;
+        try {
+            $handler = new class($this->container) extends SchemaHandler {
+                public $setSchemaVersionCalls = 0;
 
-            public function setSchemaVersion($plugin, $version)
-            {
-                $this->setSchemaVersionCalls++;
-                return parent::setSchemaVersion($plugin, $version);
-            }
-        };
+                public function setSchemaVersion($plugin, $version)
+                {
+                    $this->setSchemaVersionCalls++;
+                    return parent::setSchemaVersion($plugin, $version);
+                }
+            };
 
-        $this->assertSame(0, $handler->getSchemaVersion('SchemaNoop'));
-        $handler->migrateSchema('SchemaNoop');
+            $this->assertSame(0, $handler->getSchemaVersion('SchemaNoop'));
+            $handler->migrateSchema('SchemaNoop');
 
-        $this->assertFalse($db->getConnection()->inTransaction());
-        $this->assertSame(2, $handler->getSchemaVersion('SchemaNoop'));
-        $this->assertSame(1, MigrationCalls::$version1);
-        $this->assertSame(1, MigrationCalls::$version2);
-        $this->assertSame(1, $startTransactionCalls);
-        $this->assertSame(1, $disableForeignKeysCalls);
-        $this->assertSame(1, $handler->setSchemaVersionCalls);
+            $this->assertFalse($db->getConnection()->inTransaction());
+            $this->assertSame(2, $handler->getSchemaVersion('SchemaNoop'));
+            $this->assertSame(1, MigrationCalls::$version1);
+            $this->assertSame(1, MigrationCalls::$version2);
+            $this->assertSame(1, $startTransactionCalls);
+            $this->assertSame(1, $disableForeignKeysCalls);
+            $this->assertSame(1, $handler->setSchemaVersionCalls);
 
-        $startTransactionCalls = 0;
-        $disableForeignKeysCalls = 0;
-        $handler->setSchemaVersionCalls = 0;
-        $handler->migrateSchema('SchemaNoop');
+            $startTransactionCalls = 0;
+            $disableForeignKeysCalls = 0;
+            $handler->setSchemaVersionCalls = 0;
+            $handler->migrateSchema('SchemaNoop');
 
-        $this->assertFalse($db->getConnection()->inTransaction());
-        $this->assertSame(2, $handler->getSchemaVersion('SchemaNoop'));
-        $this->assertSame(1, MigrationCalls::$version1);
-        $this->assertSame(1, MigrationCalls::$version2);
-        $this->assertSame(
-            array('startTransaction' => 0, 'disableForeignKeys' => 0, 'setSchemaVersion' => 0),
-            array(
-                'startTransaction' => $startTransactionCalls,
-                'disableForeignKeys' => $disableForeignKeysCalls,
-                'setSchemaVersion' => $handler->setSchemaVersionCalls,
-            )
-        );
+            $this->assertFalse($db->getConnection()->inTransaction());
+            $this->assertSame(2, $handler->getSchemaVersion('SchemaNoop'));
+            $this->assertSame(1, MigrationCalls::$version1);
+            $this->assertSame(1, MigrationCalls::$version2);
+            $this->assertSame(
+                array('startTransaction' => 0, 'disableForeignKeys' => 0, 'setSchemaVersion' => 0),
+                array(
+                    'startTransaction' => $startTransactionCalls,
+                    'disableForeignKeys' => $disableForeignKeysCalls,
+                    'setSchemaVersion' => $handler->setSchemaVersionCalls,
+                )
+            );
+        } finally {
+            $this->container['db'] = $db;
+        }
     }
 
     public function testMigrateSchemaStillMigratesWhenBehind()
@@ -191,18 +195,22 @@ class SchemaHandlerTest extends Base
         $dbSpy->method('closeConnection')->willReturnCallback(array($db, 'closeConnection'));
         $this->container['db'] = $dbSpy;
 
-        $handler = new SchemaHandler($this->container);
-        $spy = $this->getMockBuilder(SchemaHandler::class)
-            ->setConstructorArgs(array($this->container))
-            ->onlyMethods(array('setSchemaVersion'))
-            ->getMock();
-        $spy->expects($this->once())
-            ->method('setSchemaVersion')
-            ->with($this->identicalTo('SchemaNonNumeric'), $this->identicalTo(0))
-            ->willReturnCallback(array($handler, 'setSchemaVersion'));
+        try {
+            $handler = new SchemaHandler($this->container);
+            $spy = $this->getMockBuilder(SchemaHandler::class)
+                ->setConstructorArgs(array($this->container))
+                ->onlyMethods(array('setSchemaVersion'))
+                ->getMock();
+            $spy->expects($this->once())
+                ->method('setSchemaVersion')
+                ->with($this->identicalTo('SchemaNonNumeric'), $this->identicalTo(0))
+                ->willReturnCallback(array($handler, 'setSchemaVersion'));
 
-        $this->assertSame(0, $spy->getSchemaVersion('SchemaNonNumeric'));
-        $spy->migrateSchema('SchemaNonNumeric');
+            $this->assertSame(0, $spy->getSchemaVersion('SchemaNonNumeric'));
+            $spy->migrateSchema('SchemaNonNumeric');
+        } finally {
+            $this->container['db'] = $db;
+        }
     }
 }
 
