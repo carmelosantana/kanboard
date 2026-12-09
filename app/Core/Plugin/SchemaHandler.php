@@ -69,6 +69,11 @@ class SchemaHandler extends \Kanboard\Core\Base
         $lastVersion = constant('\Kanboard\Plugin\\'.$pluginName.'\Schema\VERSION');
         $currentVersion = $this->getSchemaVersion($pluginName);
 
+        // Skip only when the loop would run no migration and rewrite the same version.
+        if (is_numeric($lastVersion) && $currentVersion === (int) $lastVersion && $currentVersion + 1 > $lastVersion) {
+            return;
+        }
+
         try {
             $this->db->startTransaction();
             $this->db->getDriver()->disableForeignKeys();
@@ -88,6 +93,10 @@ class SchemaHandler extends \Kanboard\Core\Base
             $this->db->cancelTransaction();
             $this->db->getDriver()->enableForeignKeys();
             throw new RuntimeException('Unable to migrate schema for the plugin: '.$pluginName.' => '.$e->getMessage());
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            $this->db->getDriver()->enableForeignKeys();
+            throw $e;
         }
     }
 
