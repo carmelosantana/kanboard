@@ -158,6 +158,11 @@ class SchemaHandlerTest extends Base
         $connection = $this->container['db']->getConnection();
         MigrationFailure::$exception = new \RuntimeException('boom');
 
+        if (DB_DRIVER === 'sqlite') {
+            // SQLite ignores changes to foreign_keys inside a transaction.
+            $connection->exec('PRAGMA foreign_keys = OFF');
+        }
+
         try {
             $handler->migrateSchema('SchemaThrows');
             $this->fail('Expected the migration exception to be rethrown');
@@ -166,6 +171,11 @@ class SchemaHandlerTest extends Base
         }
 
         $this->assertFalse($connection->inTransaction());
+        if (DB_DRIVER === 'sqlite') {
+            $this->assertSame(1, (int) $connection->query('PRAGMA foreign_keys')->fetchColumn());
+        } elseif (DB_DRIVER === 'mysql') {
+            $this->assertSame(1, (int) $connection->query('SELECT @@FOREIGN_KEY_CHECKS')->fetchColumn());
+        }
         $this->assertFalse($this->container['db']->table(SchemaHandler::TABLE_SCHEMA)->eq('plugin', 'schema_throws_probe')->exists());
         $this->assertSame(0, $handler->getSchemaVersion('SchemaThrows'));
     }
