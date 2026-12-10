@@ -8,7 +8,47 @@ use Kanboard\Core\Security\Token;
 use Kanboard\Core\Security\Role;
 use PDO;
 
-const VERSION = 129;
+const VERSION = 130;
+
+function version_130(PDO $pdo)
+{
+    $indexes = array(
+        'tasks_project_idx' => array('tasks', 'project_id'),
+        'tasks_reference_idx' => array('tasks', 'reference'),
+        'comments_task_idx' => array('comments', 'task_id'),
+        'comments_reference_idx' => array('comments', 'reference'),
+    );
+
+    // An index name is shared across tables in the same schema.
+    $findIndex = $pdo->prepare("SELECT 1 FROM main.sqlite_master WHERE type = 'index' AND name = ? COLLATE NOCASE");
+
+    foreach ($indexes as $name => list($table, $column)) {
+        foreach ($pdo->query("PRAGMA main.index_list($table)", PDO::FETCH_ASSOC) as $index) {
+            if ($index['name'] !== $name || $index['unique'] || $index['partial']) {
+                continue;
+            }
+
+            $keys = array();
+            foreach ($pdo->query("PRAGMA main.index_xinfo($name)", PDO::FETCH_ASSOC) as $info) {
+                if ($info['key']) {
+                    $keys[] = array($info['name'], $info['coll'], (bool) $info['desc']);
+                }
+            }
+
+            if ($keys === array(array($column, 'BINARY', false))) {
+                continue 2;
+            }
+        }
+
+        $findIndex->execute(array($name));
+        $exists = $findIndex->fetchColumn() !== false;
+        $findIndex->closeCursor();
+        if ($exists) {
+            $pdo->exec("DROP INDEX IF EXISTS main.$name");
+        }
+        $pdo->exec("CREATE INDEX main.$name ON $table($column)");
+    }
+}
 
 function version_129(PDO $pdo)
 {
